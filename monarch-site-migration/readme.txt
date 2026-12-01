@@ -4,7 +4,7 @@ Tags: migration, backup, clone, move site, croc
 Requires at least: 5.6
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.1.2
+Stable tag: 1.1.3
 License: MIT
 License URI: https://opensource.org/licenses/MIT
 
@@ -56,6 +56,9 @@ In `wp-content/monarch-storage-<random>/backups/`, protected from web access.
 Not yet.
 
 == Changelog ==
+
+= 1.1.3 =
+* The 1.1.2 upload fix, without the internal server error path that could never be reached. No behaviour change from 1.1.2.
 
 = 1.1.2 =
 * Fixed uploads that stopped at 1% with "Failed to fetch" on hosts that refuse large AJAX requests. Chunks now start at 1 MB, shrink automatically when the server rejects one, and grow back when the connection allows it.
