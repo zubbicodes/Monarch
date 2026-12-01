@@ -2,7 +2,7 @@
 /**
  * Export step machine: database -> scan files -> build archive.
  *
- * @package Monarch
+ * @package Stratonally
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -183,22 +183,22 @@ class Monarch_Export {
 				$pct   = $w_db * min( 1, $p );
 				$table = isset( $job['db']['tables'][ $job['db']['ti'] ] ) ? $job['db']['tables'][ $job['db']['ti'] ]['name'] : '';
 				/* translators: %s: table name */
-				$label = sprintf( __( 'Exporting database — %s', 'monarch-site-migration' ), $table );
+				$label = sprintf( __( 'Exporting database — %s', 'stratonally-site-migration' ), $table );
 				break;
 			case 'scan':
 				$pct = $w_db + 2;
 				/* translators: %s: count */
-				$label = sprintf( __( 'Scanning files — %s found', 'monarch-site-migration' ), number_format_i18n( $job['scan']['files'] ) );
+				$label = sprintf( __( 'Scanning files — %s found', 'stratonally-site-migration' ), number_format_i18n( $job['scan']['files'] ) );
 				break;
 			case 'archive':
 				$total = max( 1, $job['scan']['bytes'] + ( $o['database'] ? $job['db']['sql_size'] : 0 ) );
 				$pct   = $w_db + $w_sc + $w_ar * min( 1, $job['arc']['bytes'] / $total );
 				/* translators: 1: done count, 2: total count */
-				$label = sprintf( __( 'Packing files — %1$s / %2$s', 'monarch-site-migration' ), number_format_i18n( $job['arc']['files'] ), number_format_i18n( $job['scan']['files'] ) );
+				$label = sprintf( __( 'Packing files — %1$s / %2$s', 'stratonally-site-migration' ), number_format_i18n( $job['arc']['files'] ), number_format_i18n( $job['scan']['files'] ) );
 				break;
 			case 'done':
 				$pct   = 100;
-				$label = __( 'Export complete', 'monarch-site-migration' );
+				$label = __( 'Export complete', 'stratonally-site-migration' );
 				break;
 		}
 		return array(
@@ -250,7 +250,7 @@ class Monarch_Export {
 				return $o['uploads'];
 			case 'plugins':
 				if ( isset( $parts[1] ) && dirname( MONARCH_BASENAME ) === $parts[1] ) {
-					return false; // The destination already has Monarch.
+					return false; // The destination already has Stratonally.
 				}
 				return $o['plugins'];
 			case 'themes':
@@ -329,15 +329,12 @@ class Monarch_Export {
 				);
 			}
 		}
-		if ( ! function_exists( 'get_plugins' ) ) {
-			require_once ABSPATH . 'wp-admin/includes/plugin.php';
-		}
 		$plugins = array();
 		foreach ( (array) get_option( 'active_plugins', array() ) as $p ) {
 			$plugins[] = $p;
 		}
 		return array(
-			'generator'     => 'Monarch ' . MONARCH_VERSION,
+			'generator'     => 'Stratonally ' . MONARCH_VERSION,
 			'created'       => gmdate( 'c' ),
 			'siteurl'       => get_option( 'siteurl' ),
 			'home'          => get_option( 'home' ),
@@ -374,12 +371,20 @@ class Monarch_Export {
 		$file = $dir . '/' . $job['name'] . '.part';
 		$a    = &$job['arc'];
 		if ( 'meta' === $a['stage'] ) {
-			Monarch_Archive::create( $file );
+			if ( ! Monarch_Archive::create( $file ) ) {
+				throw new Exception( esc_html( 'Cannot create the archive. Check free disk space.' ) );
+			}
 			$fh = Monarch_Archive::open_append( $file, 4 );
-			Monarch_Archive::add_string( $fh, 'package.json', wp_json_encode( self::manifest( $job ), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );
+			if ( ! $fh ) {
+				throw new Exception( esc_html( 'Cannot write the archive. Check free disk space.' ) );
+			}
+			$ok = Monarch_Archive::add_string( $fh, 'package.json', wp_json_encode( self::manifest( $job ), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) );
 			fflush( $fh );
-			$a['size']  = ftell( $fh );
+			$a['size'] = ftell( $fh );
 			fclose( $fh ); // phpcs:ignore
+			if ( ! $ok ) {
+				throw new Exception( esc_html( 'Cannot write the archive. Check free disk space.' ) );
+			}
 			$a['stage'] = $job['db'] ? 'sql' : 'files';
 			self::log( $job, 'Wrote package manifest (package.json)' );
 			return false;
@@ -454,7 +459,9 @@ class Monarch_Export {
 			self::log( $job, sprintf( 'Packed %s files (%s) · %s / %s total · last: %s', Monarch_Log::num( $a['files'] - $files_before ), Monarch_Log::size( $a['bytes'] - $bytes_before ), Monarch_Log::num( $a['files'] ), Monarch_Log::num( $job['scan']['files'] ), $last_rel ) );
 		}
 		if ( 'end' === $a['stage'] ) {
-			Monarch_Archive::finish( $fh );
+			if ( ! Monarch_Archive::finish( $fh ) ) {
+				throw new Exception( esc_html( 'Cannot finish the archive. Check free disk space.' ) );
+			}
 			self::log( $job, 'All files packed, archive sealed', 'ok' );
 		}
 		fflush( $fh );

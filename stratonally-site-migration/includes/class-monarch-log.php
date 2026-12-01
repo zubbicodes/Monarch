@@ -6,7 +6,7 @@
  * than the last one it has, so the activity log streams live without resending
  * the whole history on every step.
  *
- * @package Monarch
+ * @package Stratonally
  */
 
 if ( ! defined( 'ABSPATH' ) ) {

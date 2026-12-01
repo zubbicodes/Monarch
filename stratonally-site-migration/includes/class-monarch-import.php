@@ -5,7 +5,7 @@
  *
  * The live site keeps running on its own tables until the final, atomic RENAME.
  *
- * @package Monarch
+ * @package Stratonally
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -53,14 +53,14 @@ class Monarch_Import {
 	public static function start( $file, $extra ) {
 		global $wpdb;
 		if ( is_multisite() ) {
-			return new WP_Error( 'pb_ms', __( 'Multisite networks are not supported yet.', 'monarch-site-migration' ) );
+			return new WP_Error( 'pb_ms', __( 'Multisite networks are not supported yet.', 'stratonally-site-migration' ) );
 		}
 		$m = Monarch_Archive::validate( $file );
 		if ( is_wp_error( $m ) ) {
 			return $m;
 		}
 		if ( ! empty( $m['multisite'] ) ) {
-			return new WP_Error( 'pb_ms', __( 'This backup comes from a multisite network, which is not supported yet.', 'monarch-site-migration' ) );
+			return new WP_Error( 'pb_ms', __( 'This backup comes from a multisite network, which is not supported yet.', 'stratonally-site-migration' ) );
 		}
 		$fh = fopen( $file, 'rb' ); // phpcs:ignore
 		fseek( $fh, 4 );
@@ -161,7 +161,7 @@ class Monarch_Import {
 				break;
 			case 'files':
 				if ( self::files( $job ) ) {
-					Monarch_Log::add( $job, sprintf( 'Files restored: %s files (%s)%s', Monarch_Log::num( $job['files']['count'] ), Monarch_Log::size( $job['files']['bytes'] ), $job['files']['skipped'] ? ', ' . Monarch_Log::num( $job['files']['skipped'] ) . ' skipped (Monarch itself)' : '' ), 'ok' );
+					Monarch_Log::add( $job, sprintf( 'Files restored: %s files (%s)%s', Monarch_Log::num( $job['files']['count'] ), Monarch_Log::size( $job['files']['bytes'] ), $job['files']['skipped'] ? ', ' . Monarch_Log::num( $job['files']['skipped'] ) . ' skipped (Stratonally itself)' : '' ), 'ok' );
 					$job['stage'] = $job['db'] ? 'swap' : 'done';
 					if ( $job['db'] ) {
 						Monarch_Log::add( $job, 'Activating the imported database…', 'step' );
@@ -190,7 +190,7 @@ class Monarch_Import {
 				$p      = ( $job['db']['pos'] - ( $job['db']['end'] - $job['manifest']['db_size'] ) ) / max( 1, $job['manifest']['db_size'] );
 				$pct    = 60 * min( 1, max( 0, $p ) );
 				/* translators: 1: done, 2: total */
-				$detail = sprintf( __( 'Statement %1$s of %2$s', 'monarch-site-migration' ), number_format_i18n( $job['db']['index'] ), number_format_i18n( $job['db']['total'] ) );
+				$detail = sprintf( __( 'Statement %1$s of %2$s', 'stratonally-site-migration' ), number_format_i18n( $job['db']['index'] ), number_format_i18n( $job['db']['total'] ) );
 				break;
 			case 'replace':
 				$t      = is_array( $job['replace']['tables'] ) ? count( $job['replace']['tables'] ) : 1;
@@ -201,7 +201,7 @@ class Monarch_Import {
 				$total  = max( 1, $job['manifest']['archive_size'] - $job['files']['start'] );
 				$pct    = ( $job['db'] ? 70 : 0 ) + ( $job['db'] ? 27 : 97 ) * min( 1, ( $job['files']['pos'] - $job['files']['start'] ) / $total );
 				/* translators: %s: count */
-				$detail = sprintf( __( '%s files restored', 'monarch-site-migration' ), number_format_i18n( $job['files']['count'] ) );
+				$detail = sprintf( __( '%s files restored', 'stratonally-site-migration' ), number_format_i18n( $job['files']['count'] ) );
 				break;
 			case 'swap':
 				$pct = 98;
@@ -226,7 +226,7 @@ class Monarch_Import {
 			),
 			'error'   => $job['error'],
 			'done'    => 'done' === $job['stage'],
-			'login'   => wp_login_url( admin_url( 'admin.php?page=monarch-site-migration' ) ),
+			'login'   => wp_login_url( admin_url( 'admin.php?page=stratonally-site-migration' ) ),
 			'source'  => $job['manifest']['home'],
 		);
 	}
@@ -242,7 +242,7 @@ class Monarch_Import {
 		if ( 'skip' === $action && 'db' === $job['stage'] ) {
 			$job['db']['skip'] = true;
 			/* translators: %d: statement */
-			Monarch_Export::log( $job, sprintf( __( 'Skipped statement #%d.', 'monarch-site-migration' ), $job['error']['statement'] ) );
+			Monarch_Export::log( $job, sprintf( __( 'Skipped statement #%d.', 'stratonally-site-migration' ), $job['error']['statement'] ) );
 		}
 		$job['error'] = null;
 	}
@@ -499,6 +499,10 @@ class Monarch_Import {
 					$rel = substr( $rel, 8 );
 					if ( 0 !== strpos( $rel, $self ) && 0 !== strpos( $rel, $storage ) && 0 !== strpos( $rel, 'monarch-storage' ) && 0 !== strpos( $rel, 'probackup-storage' ) ) {
 						$target = $root . '/' . $rel;
+						// Never write through a symlink that points outside wp-content.
+						if ( ! Monarch_Util::inside( $root, $target ) ) {
+							$target = null;
+						}
 					}
 				}
 				if ( null === $target ) {
@@ -572,7 +576,7 @@ class Monarch_Import {
 	}
 
 	/**
-	 * Final step: fix prefix-dependent rows, keep this site's URL and Monarch
+	 * Final step: fix prefix-dependent rows, keep this site's URL and Stratonally
 	 * settings, then atomically swap the temporary tables in.
 	 *
 	 * @param array $job Job.
@@ -589,7 +593,7 @@ class Monarch_Import {
 		if ( ! in_array( $tmp . 'options', $has, true ) ) {
 			$job['error'] = array(
 				'stage'   => 'swap',
-				'message' => __( 'The backup does not contain an options table, so it cannot be activated.', 'monarch-site-migration' ),
+				'message' => __( 'The backup does not contain an options table, so it cannot be activated.', 'stratonally-site-migration' ),
 			);
 			return;
 		}
@@ -602,9 +606,9 @@ class Monarch_Import {
 				Monarch_Log::add( $job, sprintf( 'Table prefix changed "%s" → "%s": renamed user_roles and %s user meta keys (capabilities, user level, …)', $src, $live, Monarch_Log::num( $n ) ) );
 			}
 		}
-		Monarch_Log::add( $job, sprintf( 'Kept this site\'s address (%s) and Monarch settings; cleared caches, cron and rewrite rules', home_url() ) );
+		Monarch_Log::add( $job, sprintf( 'Kept this site\'s address (%s) and Stratonally settings; cleared caches, cron and rewrite rules', home_url() ) );
 
-		// Keep this site's address and Monarch's own settings.
+		// Keep this site's address and Stratonally's own settings.
 		$keep = array(
 			'siteurl'                    => get_option( 'siteurl' ),
 			'home'                       => get_option( 'home' ),
@@ -617,7 +621,7 @@ class Monarch_Import {
 		}
 		Monarch_Util::raw_query( "DELETE FROM $opt WHERE option_name IN ('rewrite_rules','cron') OR option_name LIKE '\\_transient\\_%' OR option_name LIKE '\\_site\\_transient\\_%'" );
 
-		// Make sure Monarch stays active.
+		// Make sure Stratonally stays active.
 		$active = $wpdb->get_var( "SELECT option_value FROM $opt WHERE option_name = 'active_plugins'" ); // phpcs:ignore
 		$list   = is_string( $active ) ? @unserialize( $active, array( 'allowed_classes' => false ) ) : array(); // phpcs:ignore
 		$list   = is_array( $list ) ? array_values( array_diff( $list, array( 'probackup/probackup.php', 'monarch-migration/monarch-migration.php' ) ) ) : array(); // Drop the plugin's former names.
@@ -650,7 +654,7 @@ class Monarch_Import {
 			Monarch_Log::add( $job, 'Atomic table swap failed: ' . $err . ' — your live site was not changed', 'err' );
 			$job['error'] = array(
 				'stage'   => 'swap',
-				'message' => __( 'Could not activate the imported tables: ', 'monarch-site-migration' ) . $err,
+				'message' => __( 'Could not activate the imported tables: ', 'stratonally-site-migration' ) . $err,
 			);
 			return;
 		}

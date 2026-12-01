@@ -3,12 +3,12 @@
  * croc integration (https://github.com/schollz/croc).
  *
  * croc sends files end-to-end encrypted (PAKE) between two computers through a
- * relay, using a shared code phrase. Monarch runs croc in the background on
+ * relay, using a shared code phrase. Stratonally runs croc in the background on
  * the server: the source site "sends" the .pbk, the destination "receives" it.
  * The code phrase is passed through the CROC_SECRET environment variable, so it
  * never appears in the process list.
  *
- * @package Monarch
+ * @package Stratonally
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -108,6 +108,20 @@ class Monarch_Croc {
 	}
 
 	/**
+	 * Folder for the downloaded croc binary. It lives in the system temp folder:
+	 * the wp-content storage folder is exempted for backups, not executables.
+	 *
+	 * @return string
+	 */
+	private static function bin_dir() {
+		$dir = trailingslashit( sys_get_temp_dir() ) . 'monarch-croc';
+		if ( ! is_dir( $dir ) ) {
+			wp_mkdir_p( $dir );
+		}
+		return $dir;
+	}
+
+	/**
 	 * Path to the croc binary, or false.
 	 *
 	 * @return string|false
@@ -117,7 +131,7 @@ class Monarch_Croc {
 		if ( $custom && is_file( $custom ) ) {
 			return $custom;
 		}
-		$own = Monarch_Storage::dir( 'bin' ) . '/' . ( self::is_windows() ? 'croc.exe' : 'croc' );
+		$own = self::bin_dir() . '/' . ( self::is_windows() ? 'croc.exe' : 'croc' );
 		return is_file( $own ) ? $own : false;
 	}
 
@@ -169,20 +183,20 @@ class Monarch_Croc {
 	}
 
 	/**
-	 * Download, verify (SHA-256) and install croc into storage/bin.
+	 * Download, verify (SHA-256) and install croc into the temp folder.
 	 *
 	 * @return true|WP_Error
 	 */
 	public static function install() {
 		$asset = self::asset();
 		if ( ! $asset ) {
-			return new WP_Error( 'pb_croc_os', __( 'No croc build is available for this server (unknown OS/CPU). Set a custom croc path in Settings.', 'monarch-site-migration' ) );
+			return new WP_Error( 'pb_croc_os', __( 'No croc build is available for this server (unknown OS/CPU). Set a custom croc path in Settings.', 'stratonally-site-migration' ) );
 		}
 		require_once ABSPATH . 'wp-admin/includes/file.php';
 		$base = 'https://github.com/schollz/croc/releases/download/v' . self::VERSION . '/';
 		$sums = wp_remote_get( $base . 'croc_v' . self::VERSION . '_checksums.txt', array( 'timeout' => 30 ) );
 		if ( is_wp_error( $sums ) || 200 !== wp_remote_retrieve_response_code( $sums ) ) {
-			return new WP_Error( 'pb_croc_dl', __( 'Could not reach GitHub to download croc. Your host may block outgoing connections.', 'monarch-site-migration' ) );
+			return new WP_Error( 'pb_croc_dl', __( 'Could not reach GitHub to download croc. Your host may block outgoing connections.', 'stratonally-site-migration' ) );
 		}
 		$expected = '';
 		foreach ( preg_split( '/\r?\n/', wp_remote_retrieve_body( $sums ) ) as $line ) {
@@ -191,7 +205,7 @@ class Monarch_Croc {
 			}
 		}
 		if ( ! $expected ) {
-			return new WP_Error( 'pb_croc_sum', __( 'Checksum for croc not found; refusing to install.', 'monarch-site-migration' ) );
+			return new WP_Error( 'pb_croc_sum', __( 'Checksum for croc not found; refusing to install.', 'stratonally-site-migration' ) );
 		}
 		$tmp = download_url( $base . $asset, 300 );
 		if ( is_wp_error( $tmp ) ) {
@@ -199,9 +213,9 @@ class Monarch_Croc {
 		}
 		if ( ! hash_equals( $expected, hash_file( 'sha256', $tmp ) ) ) {
 			@unlink( $tmp ); // phpcs:ignore
-			return new WP_Error( 'pb_croc_sum', __( 'croc download failed the SHA-256 check; it was deleted.', 'monarch-site-migration' ) );
+			return new WP_Error( 'pb_croc_sum', __( 'croc download failed the SHA-256 check; it was deleted.', 'stratonally-site-migration' ) );
 		}
-		$bin_dir = Monarch_Storage::dir( 'bin' );
+		$bin_dir = self::bin_dir();
 		$name    = self::is_windows() ? 'croc.exe' : 'croc';
 		$work    = $bin_dir . '/extract-' . Monarch_Util::rand_id( 6 );
 		wp_mkdir_p( $work );
@@ -234,7 +248,7 @@ class Monarch_Croc {
 		@unlink( $tmp ); // phpcs:ignore
 		if ( ! $ok || ! is_file( $work . '/' . $name ) ) {
 			Monarch_Storage::rrmdir( $work );
-			return new WP_Error( 'pb_croc_extract', __( 'Could not extract croc (needs the Phar or Zip PHP extension).', 'monarch-site-migration' ) );
+			return new WP_Error( 'pb_croc_extract', __( 'Could not extract croc (needs the Phar or Zip PHP extension).', 'stratonally-site-migration' ) );
 		}
 		rename( $work . '/' . $name, $bin_dir . '/' . $name ); // phpcs:ignore
 		@chmod( $bin_dir . '/' . $name, 0755 ); // phpcs:ignore
@@ -305,10 +319,10 @@ class Monarch_Croc {
 	private static function spawn( $args, $code, $log, $cwd ) {
 		$bin = self::binary();
 		if ( ! $bin ) {
-			return new WP_Error( 'pb_croc_missing', __( 'croc is not installed yet.', 'monarch-site-migration' ) );
+			return new WP_Error( 'pb_croc_missing', __( 'croc is not installed yet.', 'stratonally-site-migration' ) );
 		}
 		if ( ! self::can_exec() ) {
-			return new WP_Error( 'pb_croc_exec', __( 'Your host disabled proc_open(), so croc cannot run on this server. Use the manual command or the upload option instead.', 'monarch-site-migration' ) );
+			return new WP_Error( 'pb_croc_exec', __( 'Your host disabled proc_open(), so croc cannot run on this server. Use the manual command or the upload option instead.', 'stratonally-site-migration' ) );
 		}
 		$config = Monarch_Storage::dir( 'croc' ) . '/config';
 		wp_mkdir_p( $config );
@@ -328,7 +342,7 @@ class Monarch_Croc {
 		}
 		$p = @proc_open( $cmd, array( 0 => array( 'pipe', 'r' ), 1 => array( 'pipe', 'w' ), 2 => array( 'pipe', 'w' ) ), $pipes, $cwd, $env ); // phpcs:ignore
 		if ( ! is_resource( $p ) ) {
-			return new WP_Error( 'pb_croc_start', __( 'Could not start croc.', 'monarch-site-migration' ) );
+			return new WP_Error( 'pb_croc_start', __( 'Could not start croc.', 'stratonally-site-migration' ) );
 		}
 		fclose( $pipes[0] ); // phpcs:ignore
 		$out = stream_get_contents( $pipes[1] );
@@ -348,11 +362,11 @@ class Monarch_Croc {
 	public static function send( $name, $code = '' ) {
 		$path = Monarch_Storage::backup_path( $name );
 		if ( ! $path || ! is_file( $path ) ) {
-			return new WP_Error( 'pb_nofile', __( 'Backup not found.', 'monarch-site-migration' ) );
+			return new WP_Error( 'pb_nofile', __( 'Backup not found.', 'stratonally-site-migration' ) );
 		}
 		$code = $code ? self::valid_code( $code ) : self::code();
 		if ( ! $code ) {
-			return new WP_Error( 'pb_code', __( 'The code phrase may only contain letters, numbers and dashes (6–64 characters).', 'monarch-site-migration' ) );
+			return new WP_Error( 'pb_code', __( 'The code phrase may only contain letters, numbers and dashes (6–64 characters).', 'stratonally-site-migration' ) );
 		}
 		$sid = Monarch_Util::rand_id( 12 );
 		$log = Monarch_Storage::dir( 'croc' ) . '/' . $sid . '.log';
@@ -383,7 +397,7 @@ class Monarch_Croc {
 	public static function receive( $code ) {
 		$code = self::valid_code( $code );
 		if ( ! $code ) {
-			return new WP_Error( 'pb_code', __( 'Please enter a valid code phrase.', 'monarch-site-migration' ) );
+			return new WP_Error( 'pb_code', __( 'Please enter a valid code phrase.', 'stratonally-site-migration' ) );
 		}
 		$sid = Monarch_Util::rand_id( 12 );
 		$out = Monarch_Storage::dir( 'incoming' ) . '/croc-' . $sid;
@@ -433,7 +447,7 @@ class Monarch_Croc {
 	public static function poll( $sid ) {
 		$s = self::load( $sid );
 		if ( ! $s ) {
-			return new WP_Error( 'pb_sess', __( 'Transfer session not found.', 'monarch-site-migration' ) );
+			return new WP_Error( 'pb_sess', __( 'Transfer session not found.', 'stratonally-site-migration' ) );
 		}
 		$log   = is_file( $s['log'] ) ? (string) file_get_contents( $s['log'], false, null, max( 0, Monarch_Util::filesize( $s['log'] ) - 8192 ) ) : ''; // phpcs:ignore
 		$log   = str_replace( "\r", "\n", $log );
@@ -484,7 +498,7 @@ class Monarch_Croc {
 		if ( false === $alive && ! in_array( $state, array( 'done' ), true ) ) {
 			$state = 'error';
 			if ( '' === $last ) {
-				$last = __( 'croc stopped unexpectedly. Your host may block outgoing connections to the relay (TCP ports 9009–9013).', 'monarch-site-migration' );
+				$last = __( 'croc stopped unexpectedly. Your host may block outgoing connections to the relay (TCP ports 9009–9013).', 'stratonally-site-migration' );
 			}
 		}
 		return array(

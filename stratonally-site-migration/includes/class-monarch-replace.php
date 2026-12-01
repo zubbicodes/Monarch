@@ -7,7 +7,7 @@
  * objects of classes that don't exist on this site. String lengths are
  * recalculated exactly.
  *
- * @package Monarch
+ * @package Stratonally
  */
 
 if ( ! defined( 'ABSPATH' ) ) {

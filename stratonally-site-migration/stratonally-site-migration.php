@@ -1,23 +1,23 @@
 <?php
 /**
- * Plugin Name:       Monarch – Site Migration
+ * Plugin Name:       Stratonally Site Migration
  * Description:       Lightweight whole-site migration. Chunked, resumable database export/import that never times out, plus encrypted peer-to-peer transfer powered by croc.
- * Version:           1.1.3
+ * Version:           1.2.0
  * Requires at least: 5.6
  * Requires PHP:      7.4
  * Author:            StratonAlly
  * License:           MIT
  * License URI:       https://opensource.org/licenses/MIT
- * Text Domain:       monarch-site-migration
+ * Text Domain:       stratonally-site-migration
  *
- * @package Monarch
+ * @package Stratonally
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'MONARCH_VERSION', '1.1.3' );
+define( 'MONARCH_VERSION', '1.2.0' );
 define( 'MONARCH_FILE', __FILE__ );
 define( 'MONARCH_DIR', plugin_dir_path( __FILE__ ) );
 define( 'MONARCH_URL', plugin_dir_url( __FILE__ ) );

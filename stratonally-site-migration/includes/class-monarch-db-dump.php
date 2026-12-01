@@ -9,7 +9,7 @@
  * importer can split statements and even split huge INSERTs by line without
  * parsing SQL quoting.
  *
- * @package Monarch
+ * @package Stratonally
  */
 
 if ( ! defined( 'ABSPATH' ) ) {

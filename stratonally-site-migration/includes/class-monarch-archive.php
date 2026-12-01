@@ -9,7 +9,7 @@
  * Append-only and seekable, so both writing and extracting can stop at any byte
  * and resume in the next request.
  *
- * @package Monarch
+ * @package Stratonally
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -69,15 +69,39 @@ class Monarch_Archive {
 	}
 
 	/**
+	 * Write a whole buffer to the archive.
+	 *
+	 * @param resource $fh   Handle.
+	 * @param string   $data Data.
+	 * @return int Bytes actually written.
+	 */
+	private static function write( $fh, $data ) {
+		$len  = strlen( $data );
+		$done = 0;
+		while ( $done < $len ) {
+			$n = fwrite( $fh, substr( $data, $done, self::PIECE ) ); // phpcs:ignore
+			if ( false === $n || 0 === $n ) {
+				break;
+			}
+			$done += $n;
+		}
+		return $done;
+	}
+
+	/**
 	 * Add a small in-memory entry.
 	 *
 	 * @param resource $fh   Archive handle.
 	 * @param string   $name Entry name.
 	 * @param string   $data Data.
+	 * @return bool True when the whole entry was written.
 	 */
 	public static function add_string( $fh, $name, $data ) {
-		fwrite( $fh, self::header( $name, strlen( $data ), time() ) ); // phpcs:ignore
-		fwrite( $fh, $data ); // phpcs:ignore
+		$header = self::header( $name, strlen( $data ), time() );
+		if ( self::write( $fh, $header ) !== strlen( $header ) ) {
+			return false;
+		}
+		return self::write( $fh, $data ) === strlen( $data );
 	}
 
 	/**
@@ -97,7 +121,10 @@ class Monarch_Archive {
 				'size' => $size,
 				'done' => 0,
 			);
-			fwrite( $fh, self::header( $name, $size, (int) @filemtime( $src ) ) ); // phpcs:ignore
+			$header = self::header( $name, $size, (int) @filemtime( $src ) );
+			if ( self::write( $fh, $header ) !== strlen( $header ) ) {
+				throw new RuntimeException( 'Cannot write the archive. Check free disk space.' );
+			}
 		}
 		$in = @fopen( $src, 'rb' ); // phpcs:ignore
 		if ( $in && $cursor['done'] > 0 ) {
@@ -110,8 +137,11 @@ class Monarch_Archive {
 				// File shrank or became unreadable: pad so the archive stays consistent.
 				$data = str_repeat( "\0", $want );
 			}
-			fwrite( $fh, $data ); // phpcs:ignore
-			$cursor['done'] += strlen( $data );
+			$n = self::write( $fh, $data );
+			if ( $n < strlen( $data ) ) {
+				throw new RuntimeException( 'Cannot write the archive. Check free disk space.' );
+			}
+			$cursor['done'] += $n;
 			if ( Monarch_Util::out_of_time() && $cursor['done'] < $cursor['size'] ) {
 				break;
 			}
@@ -126,9 +156,11 @@ class Monarch_Archive {
 	 * Write the end marker.
 	 *
 	 * @param resource $fh Handle.
+	 * @return bool True when the marker was written.
 	 */
 	public static function finish( $fh ) {
-		fwrite( $fh, self::header( self::END, 0, 0 ) ); // phpcs:ignore
+		$header = self::header( self::END, 0, 0 );
+		return self::write( $fh, $header ) === strlen( $header );
 	}
 
 	/**
@@ -166,11 +198,11 @@ class Monarch_Archive {
 	public static function validate( $file ) {
 		$fh = @fopen( $file, 'rb' ); // phpcs:ignore
 		if ( ! $fh ) {
-			return new WP_Error( 'pb_open', __( 'Cannot open the backup file.', 'monarch-site-migration' ) );
+			return new WP_Error( 'pb_open', __( 'Cannot open the backup file.', 'stratonally-site-migration' ) );
 		}
 		if ( fread( $fh, 4 ) !== self::MAGIC ) { // phpcs:ignore
 			fclose( $fh ); // phpcs:ignore
-			return new WP_Error( 'pb_magic', __( 'This is not a Monarch (.pbk) archive.', 'monarch-site-migration' ) );
+			return new WP_Error( 'pb_magic', __( 'This is not a Stratonally (.pbk) archive.', 'stratonally-site-migration' ) );
 		}
 		$tail_len = self::HEADER_SIZE + strlen( self::END );
 		$size     = Monarch_Util::filesize( $file );
@@ -178,19 +210,19 @@ class Monarch_Archive {
 		$tail = fread( $fh, $tail_len ); // phpcs:ignore
 		if ( substr( (string) $tail, -strlen( self::END ) ) !== self::END ) {
 			fclose( $fh ); // phpcs:ignore
-			return new WP_Error( 'pb_incomplete', __( 'The archive is incomplete or truncated (it was not fully transferred). Please transfer it again.', 'monarch-site-migration' ) );
+			return new WP_Error( 'pb_incomplete', __( 'The archive is incomplete or truncated (it was not fully transferred). Please transfer it again.', 'stratonally-site-migration' ) );
 		}
 		fseek( $fh, 4 );
 		$h = self::read_header( $fh );
 		if ( ! $h || 'package.json' !== $h['name'] || $h['size'] > 50 * 1048576 ) {
 			fclose( $fh ); // phpcs:ignore
-			return new WP_Error( 'pb_manifest', __( 'The archive manifest is missing.', 'monarch-site-migration' ) );
+			return new WP_Error( 'pb_manifest', __( 'The archive manifest is missing.', 'stratonally-site-migration' ) );
 		}
 		$json = $h['size'] > 0 ? fread( $fh, (int) $h['size'] ) : ''; // phpcs:ignore
 		fclose( $fh ); // phpcs:ignore
 		$manifest = json_decode( (string) $json, true );
 		if ( ! is_array( $manifest ) || empty( $manifest['siteurl'] ) ) {
-			return new WP_Error( 'pb_manifest', __( 'The archive manifest is corrupted.', 'monarch-site-migration' ) );
+			return new WP_Error( 'pb_manifest', __( 'The archive manifest is corrupted.', 'stratonally-site-migration' ) );
 		}
 		$manifest['archive_size'] = $size;
 		return $manifest;
@@ -203,15 +235,22 @@ class Monarch_Archive {
 	 * @return string|false
 	 */
 	public static function safe_path( $name ) {
-		$name = str_replace( '\\', '/', $name );
+		$name = str_replace( '\\', '/', (string) $name );
 		if ( '' === $name || '/' === $name[0] || preg_match( '#^[A-Za-z]:#', $name ) || false !== strpos( $name, "\0" ) ) {
 			return false;
 		}
+		$parts = array();
 		foreach ( explode( '/', $name ) as $part ) {
 			if ( '..' === $part ) {
 				return false;
 			}
+			// Drop empty and "." segments so they cannot smuggle a path past the
+			// "content/" check or the plugin and storage exclusions.
+			if ( '' === $part || '.' === $part ) {
+				continue;
+			}
+			$parts[] = $part;
 		}
-		return $name;
+		return $parts ? implode( '/', $parts ) : false;
 	}
 }

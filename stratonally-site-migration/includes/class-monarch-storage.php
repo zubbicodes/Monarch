@@ -2,7 +2,7 @@
 /**
  * Storage: protected folders, backups list, job state and locking.
  *
- * @package Monarch
+ * @package Stratonally
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -87,7 +87,7 @@ class Monarch_Storage {
 			wp_mkdir_p( $root );
 		}
 		$files = array(
-			'.htaccess'  => "# Monarch\n<IfModule mod_authz_core.c>\nRequire all denied\n</IfModule>\n<IfModule !mod_authz_core.c>\nOrder allow,deny\nDeny from all\n</IfModule>\nOptions -Indexes\n",
+			'.htaccess'  => "# Stratonally\n<IfModule mod_authz_core.c>\nRequire all denied\n</IfModule>\n<IfModule !mod_authz_core.c>\nOrder allow,deny\nDeny from all\n</IfModule>\nOptions -Indexes\n",
 			'index.php'  => "<?php\n// Silence is golden.\n",
 			'index.html' => '',
 			'web.config' => "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<configuration><system.webServer><authorization><deny users=\"*\" /></authorization></system.webServer></configuration>\n",

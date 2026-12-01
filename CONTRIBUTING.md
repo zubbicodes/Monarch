@@ -47,7 +47,7 @@ This starts two WordPress sites built to be as different as possible:
 | Source | http://localhost:8081 | 7.4 | MySQL 8 | `src_` |
 | Destination | http://localhost:8082 | 8.3 | MariaDB 10.4, `max_allowed_packet` = 256 KB | `dst_` |
 
-The `monarch-site-migration/` folder is mounted into both sites, so your edits apply immediately. No build step is needed.
+The `stratonally-site-migration/` folder is mounted into both sites, so your edits apply immediately. No build step is needed.
 
 ### Running the end-to-end test
 
@@ -79,11 +79,11 @@ docker compose down -v
 
 ```bash
 # PHP syntax on the oldest and newest supported versions
-docker run --rm -v "$PWD/monarch-site-migration:/p" php:7.4-cli sh -c 'find /p -name "*.php" -exec php -l {} \;'
-docker run --rm -v "$PWD/monarch-site-migration:/p" php:8.3-cli sh -c 'find /p -name "*.php" -exec php -l {} \;'
+docker run --rm -v "$PWD/stratonally-site-migration:/p" php:7.4-cli sh -c 'find /p -name "*.php" -exec php -l {} \;'
+docker run --rm -v "$PWD/stratonally-site-migration:/p" php:8.3-cli sh -c 'find /p -name "*.php" -exec php -l {} \;'
 
 # JavaScript syntax
-node --check monarch-site-migration/assets/admin.js
+node --check stratonally-site-migration/assets/admin.js
 ```
 
 GitHub Actions runs the PHP 7.4 and JavaScript checks on every push to `main`.
@@ -96,8 +96,9 @@ Monarch has to work on cheap shared hosting, so these rules matter more than usu
 
 - **No dependencies.** Plain PHP 7.4+, vanilla JavaScript and CSS: no Composer packages, npm packages or build step.
 - **Follow the [WordPress Coding Standards](https://developer.wordpress.org/coding-standards/wordpress-coding-standards/):** tabs, Yoda conditions, `array()` syntax and DocBlocks on every method.
-- **Classes are autoloaded.** `Monarch_Foo_Bar` lives in `monarch-site-migration/includes/class-monarch-foo-bar.php`.
-- **Prefix everything.** Options, hooks, AJAX actions and CSS classes use `monarch-site-migration` / `pb-`.
+- **Classes are autoloaded.** `Monarch_Foo_Bar` lives in `stratonally-site-migration/includes/class-monarch-foo-bar.php`.
+- **Prefix everything.** User-facing strings use the `stratonally-site-migration` text domain; CSS classes use `pb-`. Internal identifiers (options, hooks, the `monarch_step` AJAX action, the storage folder and the `Monarch_*` class names) keep their historical prefix, so existing backups, settings and unfinished jobs on installed sites keep working.
+- **Naming history.** The plugin was called Monarch until 1.2.0 and renamed to Stratonally Site Migration for the WordPress.org directory. Don't rename the internal identifiers without writing adoption code for existing installs.
 
 ### Long-running work
 
@@ -134,16 +135,16 @@ Monarch has to work on cheap shared hosting, so these rules matter more than usu
 Maintainers release by bumping the version number. Nothing else needs to be done by hand.
 
 1. Update the version in three places:
-   - the `Version:` header in `monarch-site-migration/monarch-site-migration.php`;
+   - the `Version:` header in `stratonally-site-migration/stratonally-site-migration.php`;
    - the `MONARCH_VERSION` constant in the same file;
-   - `Stable tag:` in `monarch-site-migration/readme.txt`.
-2. Add a `= x.y.z =` section at the top of the changelog in `monarch-site-migration/readme.txt`.
+   - `Stable tag:` in `stratonally-site-migration/readme.txt`.
+2. Add a `= x.y.z =` section at the top of the changelog in `stratonally-site-migration/readme.txt`.
 3. Push to `main`.
 
 The [Release workflow](.github/workflows/release.yml) then:
 - checks that both version numbers match;
 - lints the code;
-- builds `monarch-site-migration.zip`;
+- builds `stratonally-site-migration.zip`;
 - publishes release `vX.Y.Z` with the changelog entry as release notes.
 
 Pushes that don't change the version only run the checks.

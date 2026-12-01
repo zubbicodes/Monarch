@@ -2,7 +2,7 @@
 /**
  * Shared helpers: time/memory budget, SQL escaping, misc.
  *
- * @package Monarch
+ * @package Stratonally
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -189,6 +189,36 @@ class Monarch_Util {
 			$out .= $chars[ random_int( 0, 35 ) ];
 		}
 		return $out;
+	}
+
+	/**
+	 * True when $path resolves inside $root, following symlinks of the parts
+	 * that already exist. Used before writing an extracted file.
+	 *
+	 * @param string $root Content root.
+	 * @param string $path Path to check (may not exist yet).
+	 * @return bool
+	 */
+	public static function inside( $root, $path ) {
+		$real_root = realpath( $root );
+		if ( false === $real_root ) {
+			return false;
+		}
+		$real_root = self::norm( $real_root );
+		$probe     = (string) $path;
+		while ( '' !== $probe && ! file_exists( $probe ) && ! is_link( $probe ) ) {
+			$parent = dirname( $probe );
+			if ( $parent === $probe ) {
+				break;
+			}
+			$probe = $parent;
+		}
+		$real = realpath( $probe );
+		if ( false === $real ) {
+			return false;
+		}
+		$real = self::norm( $real );
+		return $real === $real_root || 0 === strpos( $real . '/', $real_root . '/' );
 	}
 
 	/**

@@ -1,18 +1,18 @@
-=== Monarch – Site Migration ===
+=== Stratonally Site Migration ===
 Contributors: stratonally
 Tags: migration, backup, clone, move site, croc
 Requires at least: 5.6
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.1.3
+Stable tag: 1.2.0
 License: MIT
 License URI: https://opensource.org/licenses/MIT
 
-Lightweight whole-site migration with a chunked, resumable database import that does not time out — plus encrypted server-to-server transfer powered by croc.
+Move a whole WordPress site — database, media, plugins and themes — to another server, resumably.
 
 == Description ==
 
-Monarch moves a complete WordPress site (database, media, plugins, themes, must-use plugins and other wp-content folders) to another server.
+Stratonally Site Migration moves a complete WordPress site (database, media, plugins, themes, must-use plugins and other wp-content folders) to another server.
 
 **Built for big databases**
 
@@ -27,19 +27,19 @@ Monarch moves a complete WordPress site (database, media, plugins, themes, must-
 
 [croc](https://github.com/schollz/croc) sends files end-to-end encrypted between two computers using a code phrase and a relay.
 
-1. On the source site: Export → Send with croc. Monarch starts croc in the background and shows a code phrase.
+1. On the source site: Export → Send with croc. The plugin starts croc in the background and shows a code phrase.
 2. On the destination site: Import → Receive with croc → enter the code phrase.
 3. The package travels directly between the two servers, encrypted. The code phrase is passed through the CROC_SECRET environment variable, so it never appears in the process list.
 
-Monarch downloads the official croc release from GitHub on first use and verifies its SHA-256 checksum. You can also point it at your own croc binary and use a private relay in Settings.
+The plugin downloads the official croc release from GitHub on first use and verifies its SHA-256 checksum. You can also point it at your own croc binary and use a private relay in Settings.
 
 Requirements for croc mode: PHP proc_open() enabled and outgoing TCP to the relay (ports 9009–9013 for the public relay). If your host blocks this, download the .pbk and upload it (chunked, resumable uploads of any size), or run croc on your own computer with the commands shown in the plugin.
 
 == Installation ==
 
-1. Upload the `monarch-site-migration` folder to `/wp-content/plugins/` (or upload the zip in Plugins → Add New).
+1. Upload the `stratonally-site-migration` folder to `/wp-content/plugins/` (or upload the zip in Plugins → Add New).
 2. Activate it on both the source and the destination site.
-3. Open Monarch in the admin menu.
+3. Open Stratonally Site Migration in the admin menu.
 
 == Frequently Asked Questions ==
 
@@ -56,6 +56,14 @@ In `wp-content/monarch-storage-<random>/backups/`, protected from web access.
 Not yet.
 
 == Changelog ==
+
+= 1.2.0 =
+* Renamed to Stratonally Site Migration (slug stratonally-site-migration) so the name no longer overlaps with unrelated products. Existing backups, settings and unfinished jobs are kept: internal identifiers are unchanged.
+* Archive writes are now checked, so a failed or partial write stops the export instead of producing a package that looks complete but cannot be restored.
+* Restoring files can no longer follow a symlink out of wp-content, and "." or "//" path segments are normalized before writing.
+* Export options, find & replace pairs and settings are sanitized when they are received.
+* The croc binary is installed in the system temp folder instead of wp-content.
+* The readme short description now fits the 150 character limit.
 
 = 1.1.3 =
 * The 1.1.2 upload fix, without the internal server error path that could never be reached. No behaviour change from 1.1.2.

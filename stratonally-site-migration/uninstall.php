@@ -2,7 +2,7 @@
 /**
  * Uninstall: remove options; remove backups only if the user asked for it.
  *
- * @package Monarch
+ * @package Stratonally
  */
 
 if ( ! defined( 'WP_UNINSTALL_PLUGIN' ) ) {
