@@ -4,7 +4,7 @@ Tags: migration, backup, clone, move site, croc
 Requires at least: 5.6
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.1.1
+Stable tag: 1.1.2
 License: MIT
 License URI: https://opensource.org/licenses/MIT
 
@@ -56,6 +56,11 @@ In `wp-content/monarch-storage-<random>/backups/`, protected from web access.
 Not yet.
 
 == Changelog ==
+
+= 1.1.2 =
+* Fixed uploads that stopped at 1% with "Failed to fetch" on hosts that refuse large AJAX requests. Chunks now start at 1 MB, shrink automatically when the server rejects one, and grow back when the connection allows it.
+* A failed upload now shows a Retry button and says how much of the package reached the server, instead of only a toast.
+* A partial file left over from an earlier, larger upload is discarded, so a resumed upload can no longer be appended to the wrong bytes.
 
 = 1.1.1 =
 * WordPress.org readiness: plugin slug and text domain are now monarch-site-migration.

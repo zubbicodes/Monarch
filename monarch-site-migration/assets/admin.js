@@ -80,18 +80,28 @@
 					if (r.status >= 500 || !j) {
 						var err = new Error('Server error (HTTP ' + r.status + ')');
 						err.retry = true;
+						err.status = r.status;
 						throw err;
 					}
 					if (!j.success) {
 						var e3 = new Error((j.data && j.data.message) || 'Request failed');
 						e3.data = j.data;
+						e3.status = r.status;
+						e3.tooBig = !!(j.data && j.data.too_big);
 						throw e3;
 					}
 					return j.data;
+				}, function (err) {
+					var e = new Error('The connection dropped while reading the reply' + (err && err.message ? ' (' + err.message + ')' : '') + '.');
+					e.retry = true;
+					e.network = true;
+					e.status = r.status;
+					throw e;
 				});
-			}, function () {
-				var e = new Error('Network error — check your connection.');
+			}, function (err) {
+				var e = new Error('The connection to the server failed' + (err && err.message ? ' (' + err.message + ')' : '') + '.');
 				e.retry = true;
+				e.network = true;
 				throw e;
 			});
 		}
@@ -710,46 +720,108 @@
 				'<p class="pb-sublabel"><code>' + esc(file.name) + '</code></p>' +
 				'<div class="pb-bar" data-j-barwrap><span data-j-bar></span></div></div>' +
 				'<dl class="pb-metrics"><div class="pb-metric"><dt>Uploaded</dt><dd data-m="up">—</dd></div><div class="pb-metric"><dt>Speed</dt><dd data-m="speed">—</dd></div><div class="pb-metric"><dt>Elapsed</dt><dd data-m="elapsed">0s</dd></div><div class="pb-metric"><dt>Remaining</dt><dd data-m="eta">—</dd></div></dl>' +
+				'<div data-j-error></div>' +
 				'<div class="pb-panel__foot"><span class="pb-muted pb-grow">If the connection drops, choose the same file again — the upload resumes.</span><button type="button" class="pb-btn pb-btn--plain" data-stop>Cancel</button></div>' +
 			'</section>' + Log.html('Activity log')
 		);
 		Log.bind(); Log.live('on');
-		Log.local('Uploading ' + file.name + ' (' + fmtBytes(size) + ') in ' + fmtBytes(C.chunk) + ' chunks', 'step');
+		/* Chunks start small and shrink on their own. Many shared hosts and firewalls
+		   refuse multi-megabyte AJAX bodies by dropping the connection, which the
+		   browser reports as "Failed to fetch"; a smaller chunk gets through. */
+		var UPLOAD_MIN = 65536;
+		var startCap = Math.min(8388608, Math.max(UPLOAD_MIN, parseInt(C.chunkMax, 10) || parseInt(C.chunk, 10) || 1048576));
+		var startChunk = Math.min(startCap, 1048576);
+		Log.local('Uploading ' + file.name + ' (' + fmtBytes(size) + ') in ' + fmtBytes(startChunk) + ' chunks', 'step');
 		on('[data-stop]', 'click', function () { stop = true; S.running = false; viewImportSource('upload'); });
-		var startOffset = 0, chunkNo = 0;
+		var chunk = startChunk, cap = startCap, shrunk = false;
+		var offset = 0, startOffset = 0, chunkNo = 0, resyncs = 0;
+
+		function paint() {
+			var secs = (Date.now() - S.started) / 1000, speed = (offset - startOffset) / Math.max(0.5, secs);
+			if (!$('[data-j-bar]')) { return; }
+			$('[data-j-bar]').style.width = (offset / size * 100) + '%';
+			$('[data-j-pct]').textContent = Math.floor(offset / size * 100) + '%';
+			setMetric('up', fmtBytes(offset) + ' / ' + fmtBytes(size));
+			setMetric('speed', secs > 1 ? fmtBytes(speed) + '/s' : '—');
+			setMetric('elapsed', fmtDur(secs));
+			setMetric('eta', speed > 0 && secs > 2 ? '~' + fmtDur((size - offset) / speed) : 'Estimating…');
+		}
+
+		/* Failures that mean "this body was too big for the server" rather than
+		   "the request was wrong": retry the same offset with a smaller chunk. */
+		function tooBig(e) {
+			return !!(e && (e.tooBig || e.network || e.status === 400 || e.status === 413 || e.status === 500 || e.status === 502 || e.status === 504));
+		}
+
+		function send(attempt) {
+			if (stop) { return Promise.reject(new Error('Upload cancelled')); }
+			var from = offset, t0 = Date.now(), blob = file.slice(from, Math.min(size, from + chunk));
+			chunkNo++;
+			return api('upload_chunk', { name: name, offset: from, total: size, chunk: blob }, { retries: 0 }).then(function (r) {
+				if (r.resync) { Log.local('Server is at ' + fmtBytes(r.received) + ' — re-syncing', 'warn'); }
+				else { Log.local('Chunk ' + chunkNo + ': ' + fmtBytes(r.received - from) + ' in ' + ((Date.now() - t0) / 1000).toFixed(1) + 's · ' + fmtBytes(r.received) + ' of ' + fmtBytes(size)); }
+				return r;
+			}, function (e) {
+				if (stop) { throw e; }
+				if (tooBig(e) && chunk > UPLOAD_MIN) {
+					chunk = Math.max(UPLOAD_MIN, Math.floor(chunk / 2));
+					shrunk = true;
+					Log.local('The server refused a ' + fmtBytes(blob.size) + ' chunk (' + e.message + '). Retrying from ' + fmtBytes(from) + ' with ' + fmtBytes(chunk) + ' chunks.', 'warn');
+					return send(0);
+				}
+				if (attempt < 4 && e.retry) {
+					var wait = 1000 * Math.pow(2, attempt);
+					Log.local('Chunk failed (' + e.message + ') — retrying in ' + (wait / 1000) + 's', 'warn');
+					return sleep(wait).then(function () { return send(attempt + 1); });
+				}
+				throw e;
+			});
+		}
+
+		function next() {
+			if (stop) { return; }
+			paint();
+			return send(0).then(function (r) {
+				if (r.received === offset) {
+					resyncs++;
+					if (resyncs >= 3) { throw new Error('The server is not storing this upload. Try again, or use a different browser.'); }
+				} else {
+					resyncs = 0;
+				}
+				offset = r.received;
+				if (r.complete) {
+					S.running = false;
+					Log.local('Upload complete; archive verified', 'ok');
+					toast('Upload complete', 'ok');
+					refreshBackups();
+					return viewConfirm(r.name);
+				}
+				if (!shrunk && chunk < cap) { chunk = Math.min(cap, chunk * 2); }
+				return next();
+			});
+		}
+
 		api('upload_status', { name: name }).then(function (st) {
-			var offset = st.received > size ? 0 : st.received;
+			offset = st.received > size ? 0 : st.received;
 			startOffset = offset;
 			if (offset > 0) { Log.local('Resuming: the server already has ' + fmtBytes(offset), 'ok'); }
-			function next() {
-				if (stop) { return; }
-				var secs = (Date.now() - S.started) / 1000, speed = (offset - startOffset) / Math.max(0.5, secs);
-				if ($('[data-j-bar]')) {
-					$('[data-j-bar]').style.width = (offset / size * 100) + '%';
-					$('[data-j-pct]').textContent = Math.floor(offset / size * 100) + '%';
-					setMetric('up', fmtBytes(offset) + ' / ' + fmtBytes(size));
-					setMetric('speed', secs > 1 ? fmtBytes(speed) + '/s' : '—');
-					setMetric('elapsed', fmtDur(secs));
-					setMetric('eta', speed > 0 && secs > 2 ? '~' + fmtDur((size - offset) / speed) : 'Estimating…');
-				}
-				var t0 = Date.now(), blob = file.slice(offset, Math.min(size, offset + C.chunk));
-				chunkNo++;
-				return api('upload_chunk', { name: name, offset: offset, total: size, chunk: blob }, { retries: 5 }).then(function (r) {
-					if (r.resync) { Log.local('Server is at ' + fmtBytes(r.received) + ' — re-syncing', 'warn'); }
-					else { Log.local('Chunk ' + chunkNo + ': ' + fmtBytes(r.received - offset) + ' in ' + ((Date.now() - t0) / 1000).toFixed(1) + 's · ' + fmtBytes(r.received) + ' of ' + fmtBytes(size)); }
-					offset = r.received;
-					if (r.complete) {
-						S.running = false;
-						Log.local('Upload complete; archive verified', 'ok');
-						toast('Upload complete', 'ok');
-						refreshBackups();
-						return viewConfirm(r.name);
-					}
-					return next();
-				});
-			}
 			return next();
-		}).catch(function (e) { S.running = false; setStatus('err', 'Failed'); Log.local(e.message, 'err'); toast(e.message, 'err'); });
+		}).catch(function (e) {
+			if (stop) { return; }
+			S.running = false;
+			setStatus('err', 'Failed');
+			Log.local(e.message, 'err');
+			toast(e.message, 'err');
+			var box = $('[data-j-error]');
+			if (!box) { return; }
+			box.innerHTML = '<div class="pb-panel__body" style="border-top:1px solid var(--pb-border-soft)">' +
+				notice('err', 'The upload stopped', esc(e.message) +
+					'<br><span class="pb-muted">' + esc(fmtBytes(offset)) + ' of ' + esc(fmtBytes(size)) + ' reached the server and is kept — uploading the same file again continues from there. If it keeps stopping, ask your host whether a firewall or a request size limit is blocking admin-ajax.php.</span>',
+					'<div class="pb-btn-row">' + (e.data && e.data.login ? '<a class="pb-btn pb-btn--primary" href="' + esc(e.data.login) + '">Log in again</a>' : '') +
+					'<button type="button" class="pb-btn pb-btn--primary" data-retry>' + icon('restore') + 'Try again</button></div>') +
+				'</div>';
+			on('[data-retry]', 'click', function () { upload(file); });
+		});
 	}
 
 	function viewConfirm(name) {

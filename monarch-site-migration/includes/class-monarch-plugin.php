@@ -122,7 +122,11 @@ class Monarch_Plugin {
 		$max_upload = (int) wp_max_upload_size();
 		$post_max   = Monarch_Util::to_bytes( ini_get( 'post_max_size' ) );
 		$limit      = min( 8 * 1048576, $max_upload > 0 ? $max_upload : 8 * 1048576, $post_max > 0 ? $post_max : 8 * 1048576 );
-		$chunk      = max( 262144, (int) ( $limit - 131072 ) );
+		$chunk_max  = max( 65536, (int) ( $limit - 65536 ) );
+		// Start at 1 MB, like WordPress's own uploader. Many hosts and firewalls
+		// drop multi-megabyte AJAX bodies, which the browser reports as a network
+		// error; admin.js grows the chunk back up to $chunk_max while it works.
+		$chunk = min( $chunk_max, 1048576 );
 
 		$active = get_option( self::ACTIVE_JOB );
 		$resume = null;
@@ -146,6 +150,7 @@ class Monarch_Plugin {
 				'nonce'     => wp_create_nonce( 'monarch-site-migration' ),
 				'download'  => admin_url( 'admin-post.php?action=monarch_download&_wpnonce=' . wp_create_nonce( 'monarch_download' ) . '&name=' ),
 				'chunk'     => $chunk,
+				'chunkMax'  => $chunk_max,
 				'home'      => home_url(),
 				'multisite' => is_multisite(),
 				'backups'   => Monarch_Storage::backups(),
@@ -216,7 +221,13 @@ class Monarch_Plugin {
 			wp_send_json_error( array( 'message' => wp_specialchars_decode( $e->getMessage(), ENT_QUOTES ) ) );
 		}
 		if ( is_wp_error( $result ) ) {
-			wp_send_json_error( array( 'message' => $result->get_error_message() ) );
+			wp_send_json_error(
+				array(
+					'message' => $result->get_error_message(),
+					'code'    => $result->get_error_code(),
+					'too_big' => 'pb_chunk_big' === $result->get_error_code(),
+				)
+			);
 		}
 		wp_send_json_success( $result );
 	}
@@ -437,13 +448,32 @@ class Monarch_Plugin {
 		$offset = (int) $this->post( 'offset' );
 		$total  = (int) $this->post( 'total' );
 		$have   = is_file( $part ) ? Monarch_Util::filesize( $part ) : 0;
+		if ( $total > 0 && $have > $total ) {
+			// Left over from an earlier, larger upload: start over instead of appending.
+			@unlink( $part ); // phpcs:ignore
+			$have = 0;
+		}
 		if ( $offset !== $have ) {
 			return array(
 				'received' => $have,
 				'resync'   => true,
 			);
 		}
-		if ( empty( $_FILES['chunk']['tmp_name'] ) || ! is_uploaded_file( $_FILES['chunk']['tmp_name'] ) ) { // phpcs:ignore
+		$error = isset( $_FILES['chunk']['error'] ) ? (int) $_FILES['chunk']['error'] : UPLOAD_ERR_NO_FILE; // phpcs:ignore
+		if ( UPLOAD_ERR_INI_SIZE === $error || UPLOAD_ERR_FORM_SIZE === $error ) {
+			// The host refused the body; the browser retries with a smaller chunk.
+			return new WP_Error(
+				'pb_chunk_big',
+				sprintf(
+					/* translators: 1: size of the rejected chunk, 2: upload_max_filesize, 3: post_max_size */
+					__( 'The server rejected a %1$s chunk (limits: %2$s per file, %3$s per request), so it is being resent in smaller pieces.', 'monarch-site-migration' ),
+					size_format( isset( $_FILES['chunk']['size'] ) ? (int) $_FILES['chunk']['size'] : 0 ), // phpcs:ignore
+					(string) ini_get( 'upload_max_filesize' ),
+					(string) ini_get( 'post_max_size' )
+				)
+			);
+		}
+		if ( empty( $_FILES['chunk']['tmp_name'] ) || UPLOAD_ERR_OK !== $error || ! is_uploaded_file( $_FILES['chunk']['tmp_name'] ) ) { // phpcs:ignore
 			return new WP_Error( 'pb_chunk', __( 'The upload chunk did not arrive. Your server may limit upload size.', 'monarch-site-migration' ) );
 		}
 		$in  = fopen( $_FILES['chunk']['tmp_name'], 'rb' ); // phpcs:ignore
