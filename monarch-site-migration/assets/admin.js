@@ -87,7 +87,6 @@
 						var e3 = new Error((j.data && j.data.message) || 'Request failed');
 						e3.data = j.data;
 						e3.status = r.status;
-						e3.tooBig = !!(j.data && j.data.too_big);
 						throw e3;
 					}
 					return j.data;
@@ -750,7 +749,7 @@
 		/* Failures that mean "this body was too big for the server" rather than
 		   "the request was wrong": retry the same offset with a smaller chunk. */
 		function tooBig(e) {
-			return !!(e && (e.tooBig || e.network || e.status === 400 || e.status === 413 || e.status === 500 || e.status === 502 || e.status === 504));
+			return !!(e && (e.network || e.status === 400 || e.status === 413 || e.status === 500 || e.status === 502 || e.status === 504));
 		}
 
 		function send(attempt) {

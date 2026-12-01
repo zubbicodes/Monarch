@@ -221,13 +221,7 @@ class Monarch_Plugin {
 			wp_send_json_error( array( 'message' => wp_specialchars_decode( $e->getMessage(), ENT_QUOTES ) ) );
 		}
 		if ( is_wp_error( $result ) ) {
-			wp_send_json_error(
-				array(
-					'message' => $result->get_error_message(),
-					'code'    => $result->get_error_code(),
-					'too_big' => 'pb_chunk_big' === $result->get_error_code(),
-				)
-			);
+			wp_send_json_error( array( 'message' => $result->get_error_message() ) );
 		}
 		wp_send_json_success( $result );
 	}
@@ -459,21 +453,7 @@ class Monarch_Plugin {
 				'resync'   => true,
 			);
 		}
-		$error = isset( $_FILES['chunk']['error'] ) ? (int) $_FILES['chunk']['error'] : UPLOAD_ERR_NO_FILE; // phpcs:ignore
-		if ( UPLOAD_ERR_INI_SIZE === $error || UPLOAD_ERR_FORM_SIZE === $error ) {
-			// The host refused the body; the browser retries with a smaller chunk.
-			return new WP_Error(
-				'pb_chunk_big',
-				sprintf(
-					/* translators: 1: size of the rejected chunk, 2: upload_max_filesize, 3: post_max_size */
-					__( 'The server rejected a %1$s chunk (limits: %2$s per file, %3$s per request), so it is being resent in smaller pieces.', 'monarch-site-migration' ),
-					size_format( isset( $_FILES['chunk']['size'] ) ? (int) $_FILES['chunk']['size'] : 0 ), // phpcs:ignore
-					(string) ini_get( 'upload_max_filesize' ),
-					(string) ini_get( 'post_max_size' )
-				)
-			);
-		}
-		if ( empty( $_FILES['chunk']['tmp_name'] ) || UPLOAD_ERR_OK !== $error || ! is_uploaded_file( $_FILES['chunk']['tmp_name'] ) ) { // phpcs:ignore
+		if ( empty( $_FILES['chunk']['tmp_name'] ) || ! is_uploaded_file( $_FILES['chunk']['tmp_name'] ) ) { // phpcs:ignore
 			return new WP_Error( 'pb_chunk', __( 'The upload chunk did not arrive. Your server may limit upload size.', 'monarch-site-migration' ) );
 		}
 		$in  = fopen( $_FILES['chunk']['tmp_name'], 'rb' ); // phpcs:ignore
