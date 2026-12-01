@@ -76,6 +76,6 @@ jobs:
           } >> notes.md
           gh release create "v$VERSION" stratonally-site-migration.zip \
             --target "$GITHUB_SHA" \
-            --title "Monarch $VERSION" \
+            --title "Stratonally Site Migration $VERSION" \
             --notes-file notes.md \
             --generate-notes
